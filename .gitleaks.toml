@@ -1,0 +1,11 @@
+# gitleaks config: default rules plus a Steam Web API key rule.
+[extend]
+useDefault = true
+
+# The default rules have no Steam pattern, so they miss a Steam Web API key.
+[[rules]]
+id = "steam-web-api-key"
+description = "Steam Web API key"
+regex = '''(?i)steam[\w .-]{0,40}?key\W{0,6}([0-9A-F]{32})\b'''
+secretGroup = 1
+keywords = ["steam"]
