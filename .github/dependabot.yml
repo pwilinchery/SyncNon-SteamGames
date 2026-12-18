@@ -1,6 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: pip
+    open-pull-requests-limit: 0  # no version-update PRs; security updates still open
     directory: /
     schedule:
       interval: weekly
