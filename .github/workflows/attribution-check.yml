@@ -1,0 +1,61 @@
+name: Attribution check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  attribution:
+    name: No AI attribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check commit messages and PR text
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          tools='claude|anthropic|copilot|chatgpt|openai|gpt-[0-9]|gemini|codex|cursor|codeium|tabnine|devin|aider|windsurf'
+          pattern="co-authored-by:.*(${tools})|(generated|created|written) (with|by|using) .{0,3}(${tools})|claude\.(ai|com)/|noreply@anthropic\.com"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="${PR_BASE}..${PR_HEAD}"
+          elif [ -n "${PUSH_BEFORE:-}" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            range="${PUSH_BEFORE}..${PUSH_AFTER}"
+          else
+            range="${PUSH_AFTER} -1"
+          fi
+
+          found=0
+          # shellcheck disable=SC2086
+          if git log --format='commit %h%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' $range | grep -inE "$pattern"; then
+            echo "::error::AI attribution found in commit messages or authors ($range)"
+            found=1
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if printf '%s\n%s\n' "$PR_TITLE" "${PR_BODY:-}" | grep -inE "$pattern"; then
+              echo "::error::AI attribution found in the PR title or description"
+              found=1
+            fi
+          fi
+          if [ "$found" -eq 0 ]; then echo "No AI attribution found ($range)."; fi
+          exit "$found"
